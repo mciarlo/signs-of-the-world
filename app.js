@@ -24,16 +24,16 @@ const FAMILIES = [
   {name:'No bikes',             cat:'traffic',  ids:['no-bikes-germany','no-bikes-spain','no-bikes-sweden','no-bikes-china','no-bikes-japan','no-bikes-us'], v:['Germany','Spain','Sweden','China','Japan','US']},
   {name:'No heavy goods vehicles',cat:'traffic',ids:['no-trucks-germany','no-trucks-spain','no-trucks-sweden','no-trucks-china','no-trucks-japan','no-trucks-us'], v:['Germany','Spain','Sweden','China','Japan','US']},
   {name:'No motorcycles',       cat:'traffic',  ids:['no-motorcycles-germany','no-motorcycles-spain','no-motorcycles-sweden','no-motorcycles-china','no-motorcycles-japan'], v:['Germany','Spain','Sweden','China','Japan']},
-  {name:'Speed limit',          cat:'traffic',  ids:['speed-limit-uk','speed-limit-us','speed-limit-japan','speed-limit-nigeria'], v:['UK','US','Japan','Nigeria']},
+  {name:'Speed limit',          cat:'traffic',  t:'points', ids:['speed-limit-uk','speed-limit-us','speed-limit-japan','speed-limit-nigeria'], v:['UK','US','Japan','Nigeria']},
   {name:'No left turn',         cat:'traffic',  ids:['no-left-turn','no-left-turn-spain','no-left-turn-sweden','no-left-turn-china'], v:['Europe','Spain','Sweden','China']},
   {name:'No right turn',        cat:'traffic',  ids:['no-right-turn','no-right-turn-spain','no-right-turn-sweden','no-right-turn-china'], v:['Europe','Spain','Sweden','China']},
   {name:'No U turn',            cat:'traffic',  ids:['no-u-turn','no-u-turn-spain','no-u-turn-sweden','no-u-turn-china','no-u-turn-japan'], v:['Europe','Spain','Sweden','China','Japan']},
   {name:'Parking zone',         cat:'guidance', ids:['parking-ca','parking-uk','parking-japan'], v:['Canada','UK','Japan']},
-  {name:'Airport',              cat:'guidance', ids:['airport-ca','airport-us'], v:['Canada','US']},
-  {name:'Hospital',             cat:'guidance', ids:['hospital-au','hospital-us','hospital-ca','first-aid-iso7010'], v:['Australia','US','Canada','First aid']},
+  {name:'Airport',              cat:'guidance', t:'points', ids:['airport-ca','airport-us','airport-iso-7001'], v:['Canada','US','ISO 7001']},
+  {name:'Hospital',             cat:'guidance', ids:['hospital-au','hospital-us','hospital-ca','first-aid-iso7010','hospital-iso-7001'], v:['Australia','US','Canada','First aid','ISO 7001']},
   {name:'EV charging',          hidden:true, cat:'guidance', ids:['ev-charging-us']},
-  {name:'Gas station',          cat:'guidance', ids:['gas-us']},
-  {name:'International symbol of access', cat:'guidance', ids:['accessible']},
+  {name:'Gas station',          cat:'guidance', t:'fade', ids:['gas-us','gas-iso-7001'], v:['US','ISO 7001']},
+  {name:'International symbol of access', cat:'guidance', ids:['accessible','accessibility-iso-7001'], v:['US','ISO 7001']},
   {name:'Toxic material',       cat:'hazard',   t:'fade', ids:['danger-death','hazard-toxic-iso7010'], v:['Diamond','Triangle']},
   {name:'Biohazard',            cat:'hazard',   ids:['hazard-biohazard-iso7010','biohazard-symbol'], v:['Triangle','Symbol']},
   {name:'Radioactive material', cat:'hazard',   ids:['hazard-radioactive-iso7010','radioactive-iso7010'], v:['Triangle','Square']},
@@ -43,15 +43,18 @@ const FAMILIES = [
   {name:'Health hazard',        cat:'hazard',   ids:['health-mutagenic','health-hazard'], v:['Mutagenic','Health hazard'], hidden:true},
   {name:'Environmental hazard', cat:'hazard',   t:'fade', ids:['danger-environmental','hazard-environmental-iso7010'], v:['Diamond','Triangle']},
   {name:'Exit',                 cat:'guidance', ids:['exit-iso7010']},
-  {name:'Stairs',               cat:'guidance', ids:['stairs']},
-  {name:'Phone',                cat:'technology', last:true, ids:['phone-apple','phone-google','phone-samsung','emergency-phone-iso7010'], v:['Apple','Google','Samsung','Emergency']},
+  {name:'Stairs',               cat:'guidance', t:'points', ids:['stairs','stairs-iso-7001'], v:['US','ISO 7001']},
+  {name:'Phone',                cat:'technology', last:true, ids:['phone-apple','phone-google','phone-samsung','emergency-phone-iso7010','phone-iso7001'], v:['Apple','Google','Samsung','Emergency','ISO 7001']},
   {name:'Escape ladder',        cat:'guidance', ids:['escape-ladder-iso7010']},
-  {name:'Drinking water',       cat:'guidance', ids:['drinking-water-iso7010']},
+  {name:'Drinking water',       cat:'guidance', t:'points', ids:['drinking-water-iso7010','drinking-water-iso-7001'], v:['ISO 7010','ISO 7001']},
   {name:'Wi-Fi',                cat:'technology', last:true, ids:['wifi-apple','wifi-google','wifi-samsung'], v:['Apple','Google','Samsung']},
   {name:'Bluetooth',            cat:'technology', last:true, ids:['bluetooth']},
   {name:'Recycling',            cat:'guidance', last:true, ids:['recycling']},
   {name:'No smoking',           cat:'guidance', ids:['no-smoking']},
   {name:'Electrical hazard',    cat:'hazard',   ids:['hazard-electrical-iso7010']},
+  {name:'Landslide',            cat:'hazard',   ids:['hazard-landslide-iso7010']},
+  {name:'Tsunami',              cat:'hazard',   ids:['hazard-tsunami-iso7010']},
+  {name:'Volcano',              cat:'hazard',   ids:['hazard-volcano-zone-iso7010']},
   {name:'Crossbuck',          cat:'hazard',   t:'fade', seq:true, ids:['crossbuck-US','crossbuck-vietnam','crossbuck-norway','crossbuck-japan','crossbuck-italy','crossbuck-denmark','crossbuck-austria','crossbuck-canada'], v:['US','Vietnam','Norway','Japan','Italy','Denmark','Austria','Canada']},
 ];
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -188,8 +191,9 @@ function alignLoops(fa, fb, N){                      // two exact outlines -> tw
     oL[2*q]=a[0]; oL[2*q+1]=a[1]; oS[2*q]=b[0]; oS[2*q+1]=b[1]; }
   return swap ? [oS,oL] : [oL,oS];
 }
-/* ---- point to point: lettering drawn from one master (layers named symbol-text…). When two outlines have the same number of
-   segments, every drawn point travels straight to its counterpart, the way a variable font does. ---- */
+/* ---- point to point, for signs marked t:'points', whose parts are drawn from one master (lettering, steps). When two
+   outlines have the same number of segments, every drawn point travels straight to its counterpart, the way a variable font does.
+   Outlines that are not built alike morph the usual way. ---- */
 function pathSegs(d){                              // M/L/C/Z path -> loops of cubic segments [x0,y0, x1,y1, x2,y2, x3,y3]; a straight edge becomes a flat cubic
   const tok=d.match(/[MLCZ]|-?\d*\.?\d+(?:e-?\d+)?/g)||[], loops=[]; let i=0, cmd=null, cur=null, start=null, last=null; const num=()=>parseFloat(tok[i++]);
   const line=(p,q)=>[p[0],p[1], p[0]+(q[0]-p[0])/3, p[1]+(q[1]-p[1])/3, p[0]+(q[0]-p[0])*2/3, p[1]+(q[1]-p[1])*2/3, q[0],q[1]];
@@ -395,8 +399,7 @@ class SignView{
   // build the list of transitions from what is on screen now to variant vi
   plan(vi){
     const A=(this.state||itemsOf(this.L[this.vi])).map(it=>it.area?it:meta(it)), B=itemsOf(this.L[vi]), tr=[], ua=new Set(), ub=new Set();
-    const lettering=it=>/^symbol-text/.test(it.key||'') && it.d;
-    const morph=(kind,i,j)=>{ ua.add(i); ub.add(j); const lp=(kind==='s' && lettering(A[i]) && lettering(B[j]) && pointMatch(A[i].d,B[j].d,NS)) || matchLoops(A[i].loops,B[j].loops,A[i].raw,B[j].raw,kind==='s');
+    const morph=(kind,i,j)=>{ ua.add(i); ub.add(j); const lp=(kind==='s' && this.fam.t==='points' && A[i].d && B[j].d && pointMatch(A[i].d,B[j].d,NS)) || matchLoops(A[i].loops,B[j].loops,A[i].raw,B[j].raw,kind==='s');
       tr.push({ type:'morph', kind, key:B[j].key, oa_:(kind==='f'?0:1000)+i, ob_:(kind==='f'?0:1000)+j, from:lp.from, to:lp.to, spin:lp.spin, fa:A[i].rgb, fb:B[j].rgb, oa:A[i].op, ob:B[j].op }); };
     if (this.shaped){                                // frame: interpolate the two definitions. A variant without a frame keeps the other's shape and fades it.
       let f0=this.fs||defState(this.fam.ids[this.vi]), f1=defState(this.fam.ids[vi]);
@@ -417,10 +420,10 @@ class SignView{
       if (kind==='s') { if (glyphDistance(A[i],B[j]) <= 0.33) sPairs.push([i,j]); continue; }   // different drawing: never twist one into the other
       morph(kind,i,j); }
     // symbol mode: morph when parts are named alike, or the drawings are really the same (most symbol area on both sides found a partner);
-    // otherwise the frame still morphs but the symbol dissolves. fam.t = 'morph' | 'fade' overrides.
+    // otherwise the frame still morphs but the symbol dissolves. fam.t = 'morph' | 'fade' overrides; 'points' is a morph that also goes point to point.
     const symArea=(X,idx)=>idx.reduce((s,k)=>s+X[k].area,0), allS=X=>X.map((x,k)=>k).filter(k=>X[k].kind==='s');
     const cov=Math.min(symArea(A,sPairs.map(p=>p[0]))/(symArea(A,allS(A))||1), symArea(B,sPairs.map(p=>p[1]))/(symArea(B,allS(B))||1));
-    tr.cov=cov; tr.mode=this.fam.t || (named.pairs.length || cov>=MORPH_COVER ? 'morph' : 'fade');   // named pairs = the drawer's intent
+    tr.cov=cov; tr.mode=this.fam.t==='points' ? 'morph' : this.fam.t || (named.pairs.length || cov>=MORPH_COVER ? 'morph' : 'fade');   // named pairs = the drawer's intent
     if (tr.mode==='morph') for (const [i,j] of sPairs) morph('s',i,j);
     const hub=X=>{ const k=allS(X), w=symArea(X,k)||1; return [0,1].map(d=>k.reduce((s,q)=>s+X[q].c[d]*X[q].area,0)/w); };   // the symbol's own centre, for the scale
     const ha=hub(A), hb=hub(B);
