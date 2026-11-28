@@ -49,6 +49,7 @@ const FAMILIES = [
   {name:'Drinking water',       cat:'guidance', t:'points', ids:['drinking-water-iso7010','drinking-water-iso-7001'], v:['ISO 7010','ISO 7001']},
   {name:'Wi-Fi',                cat:'technology', last:true, ids:['wifi-apple','wifi-google','wifi-samsung'], v:['Apple','Google','Samsung']},
   {name:'Bluetooth',            cat:'technology', last:true, ids:['bluetooth']},
+  {name:'Sun',                  cat:'technology', after:'Recycling', ids:['sun-iec-60417','sun-astronomical'], v:['IEC 60417','Astronomical']},
   {name:'Recycling',            cat:'guidance', last:true, ids:['recycling']},
   {name:'No smoking',           cat:'guidance', ids:['no-smoking']},
   {name:'Electrical hazard',    cat:'hazard',   ids:['hazard-electrical-iso7010']},
@@ -510,6 +511,8 @@ function hueOf(id){                                  // hue of the biggest satur
 // a family flagged last:true (Wi-Fi, Bluetooth, Phone, Recycling) goes after every shape group
 const GRID_ORDER=FAMILIES.map((f,i)=>({ f, i, s:f.last ? 99 : SHAPE_ORDER.indexOf(shapeOf(f.ids[0])), h:hueOf(f.ids[0]) }))
   .sort((a,b)=>a.s-b.s || a.h-b.h || a.i-b.i).map(x=>x.f);
+for (const f of FAMILIES.filter(f=>f.after)){                      // a family with after:'Name' sits right behind that one instead
+  GRID_ORDER.splice(GRID_ORDER.indexOf(f),1); GRID_ORDER.splice(GRID_ORDER.findIndex(g=>g.name===f.after)+1,0,f); }
 for (const f of grid ? GRID_ORDER.filter(f=>!f.hidden) : []){              // hidden: specialist signs, kept (and linkable) but off the grid
   const cell=document.createElement('li'); cell.className='cell'; cell.dataset.cat=f.cat;
   const link=document.createElement('a'); link.href=urlFor(f,0); cell.appendChild(link);
