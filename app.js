@@ -56,7 +56,7 @@ const FAMILIES = [
   {name:'Landslide',            cat:'hazard',   ids:['hazard-landslide-iso7010']},
   {name:'Tsunami',              cat:'hazard',   ids:['hazard-tsunami-iso7010']},
   {name:'Volcano',              cat:'hazard',   ids:['hazard-volcano-zone-iso7010']},
-  {name:'Crossbuck',          cat:'hazard',   t:'fade', seq:true, ids:['crossbuck-US','crossbuck-canada','crossbuck-norway','crossbuck-italy','crossbuck-denmark','crossbuck-austria','crossbuck-vietnam','crossbuck-japan'], v:['US','Canada','Norway','Italy','Denmark','Austria','Vietnam','Japan']},
+  {name:'Crossbuck',          cat:'hazard',   t:'fade', after:'Yield', ids:['crossbuck-US','crossbuck-canada','crossbuck-norway','crossbuck-italy','crossbuck-denmark','crossbuck-austria','crossbuck-vietnam','crossbuck-japan'], v:['US','Canada','Norway','Italy','Denmark','Austria','Vietnam','Japan']},
 ];
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 FAMILIES.forEach(f => { f.slug = slug(f.name); f.vnames = f.v || f.ids.map((_,i)=>'Variant '+(i+1)); f.vslugs = f.vnames.map(slug); });
@@ -309,7 +309,6 @@ function matchLoops(a, b, ra=a, rb=b, spins=false, others=[]){   // loops inside
   return { from, to, spin };
 }
 
-const SEQ=[.15,.78], SEQ_SLOW=1.5;                    // sequenced transitions: quick symbol fade out (first 15%), the shape morphs alone, then a slower symbol fade in (last 22%)
 const MORPH_COVER=0.8, DISSOLVE=0.08;                // symbol morphs if >=80% of its area pairs up on both sides; a fading symbol scales by 8%
 const scaleLoops=(loops,h,k)=>loops.map(l=>{ const o=new Float32Array(l.length); for(let q=0;q<l.length;q+=2){ o[q]=h[0]+(l[q]-h[0])*k; o[q+1]=h[1]+(l[q+1]-h[1])*k; } return o; });
 // a fading symbol scales only when its sign says so in defs.json ("symbolScale": 0.08 = 8%, or true); otherwise it simply fades
@@ -374,7 +373,10 @@ function frameD(st){
   const P=pairsOf(st.p), S=sizeOfP(P), r=st.r*S; return [layerPath(P,r,0), layerPath(P,r,st.a*S), roundedPath(P,(st.b+st.fr)*S,st.fr*S)]; }
 
 /* ============================================================ SignView: a live, morphable svg */
+// a black symbol with no frame behind it turns light grey in dark mode (--bare in style.css). bare: 0 = framed, 1 = no frame, in between mid-morph
+const lighten = (p, rgb, bare) => { const own=rgbCss(rgb); p.style.fill = bare>0 && Math.max(...rgb)<60 ? `color-mix(in srgb, ${own}, light-dark(${own}, var(--bare)) ${(bare*100).toFixed(1)}%)` : ''; };
 const VB = '-140 -140 880 880';
+let clipCount = 0;                                    // each view that clips needs a clip path with its own id
 class SignView{
   constructor(fam, vi=0){
     this.fam=fam; this.vi=vi; this.state=null; this.fs=null;
@@ -389,10 +391,10 @@ class SignView{
   }
   ensure(n){ while (this.paths.length<n){ const p=document.createElementNS(NS_URI,'path'); p.setAttribute('fill-rule','evenodd'); (this.paths.length<this.off ? this.base : this.svg).appendChild(p); this.paths.push(p); } }
   showExact(vi){
-    this.vi=vi; this.state=null; const lay=this.L[vi];
+    this.vi=vi; this.state=null; this.clip=null; const lay=this.L[vi];
     if (this.shaped){ this.fs=defState(this.fam.ids[vi]); this.drawFrame(this.fs); }
-    this.paths.forEach((p,i)=>{ if (i<this.off) return; const l=lay[i-this.off]; if(!l){ p.setAttribute('d',''); return; }
-      p.setAttribute('d',l.d); p.setAttribute('fill',rgbCss(l.fill)); p.setAttribute('fill-opacity',1); });
+    this.paths.forEach((p,i)=>{ if (i<this.off) return; p.removeAttribute('clip-path'); const l=lay[i-this.off]; if(!l){ p.setAttribute('d',''); return; }
+      p.setAttribute('d',l.d); p.setAttribute('fill',rgbCss(l.fill)); p.setAttribute('fill-opacity',1); lighten(p, l.fill, this.shaped && !this.fs ? 1 : 0); });
   }
   drawFrame(st){
     this.base.setAttribute('opacity', st ? st.alpha.toFixed(3) : '1');   // fading the group, not each layer: the layers underneath never show through (a frame leaving or arriving stays its own colours)
@@ -401,7 +403,9 @@ class SignView{
       const isX=st.kind==='x', P=isX?null:pairsOf(st.p), xs=isX?[0]:P.map(q=>q[0]), ys=isX?[0]:P.map(q=>q[1]), cx=(Math.min(...xs)+Math.max(...xs))/2, cy=(Math.min(...ys)+Math.max(...ys))/2;
       p.setAttribute('fill-rule', isX?'nonzero':'evenodd');
       p.setAttribute('d',frameD(st)[i]); p.setAttribute('fill',rgbCss([st.halo,st.ring,st.face][i]));
-      if (i===0){ const w=Math.max(0,Math.min(1,(Math.min(...st.halo)-225)/30)); p.setAttribute('stroke','#c1c1c1'); p.setAttribute('stroke-width','1'); p.setAttribute('vector-effect','non-scaling-stroke'); p.setAttribute('stroke-opacity',w.toFixed(3)); }   // a white outer edge gets a 1px #c1c1c1 outline, faded in and out as the colour morphs
+      if (i===0){ const clamp01=v=>Math.max(0,Math.min(1,v)), white=clamp01((Math.min(...st.halo)-225)/30), black=clamp01((60-Math.max(...st.halo))/20);
+        p.dataset.edge=white ? 'white' : black ? 'black' : ''; p.setAttribute('stroke-opacity',(white||black).toFixed(3));   // style.css colours each kind of edge; the opacity only fades it with the morph
+        p.setAttribute('vector-effect','non-scaling-stroke'); }
       if (!isX && st.rot) p.setAttribute('transform',`rotate(${st.rot.toFixed(2)} ${cx.toFixed(1)} ${cy.toFixed(1)})`); else p.removeAttribute('transform'); }
   }
   // build the list of transitions from what is on screen now to variant vi
@@ -448,30 +452,35 @@ class SignView{
       return [...tr].sort((x,y)=>key(x)-key(y)); };
     if (morphs.length){ tr.byA=stack('oa_','ob_','in'); tr.byB=stack('ob_','oa_','out'); }
     else tr.byA=tr.byB=[...tr.filter(t=>t.type==='out'), ...tr.filter(t=>t.type==='in')];
-    tr.seq = !!this.fam.seq && this.shaped && tr.some(t=>t.kind==='s');   // symbols fade out, then the base shape morphs, then new symbols fade in
     return tr;
   }
   renderAt(tr, T){
     this.ensure(this.off+tr.length); const st=[], list=T<.5?tr.byA:tr.byB;
-    if (this.shaped){ this.fs = tr.frame ? mixFrame(tr.frame.from, tr.frame.to, ease(tr.seq ? clamp((T-SEQ[0])/(SEQ[1]-SEQ[0])) : T)) : null; this.drawFrame(this.fs); }
+    if (this.shaped){ this.fs = tr.frame ? mixFrame(tr.frame.from, tr.frame.to, ease(T)) : null; this.drawFrame(this.fs); }
+    // a crossbuck's bars move out from under its lettering and bands, so mid-morph the symbols are cut to the base shape
+    this.clip=this.fs && this.fs.kind==='x' ? this.paths[0].getAttribute('d') : null;
+    if (this.clip && !this.clipEl){ this.clipEl=this.svg.appendChild(document.createElementNS(NS_URI,'clipPath')); this.clipEl.id='clip-'+(++clipCount); this.clipEl.appendChild(document.createElementNS(NS_URI,'path')); }
+    if (this.clip) this.clipEl.firstChild.setAttribute('d',this.clip);
+    const cut=this.clip ? `url("${location.href.split('#')[0]}#${this.clipEl.id}")` : null;   // the full address: the home page's <base> would misread a bare #id
     this.paths.forEach((p,i)=>{
       if (i<this.off) return;
+      if (cut) p.setAttribute('clip-path',cut); else p.removeAttribute('clip-path');
       const t=list[i-this.off]; if(!t){ p.setAttribute('d',''); return; }
       let loops, rgb, op, d=t.d;                     // d: the drawn path. A fading layer keeps it, so nothing shifts when the exact sign is swapped in at the end
       if (t.type==='morph'){ d=undefined;
         const e=ease(T); loops=t.from.map((a,k)=>{ const b=t.to[k], o=new Float32Array(a.length); for(let q=0;q<a.length;q++) o[q]=a[q]+(b[q]-a[q])*e;
           const w=t.spin && t.spin[k]; return w ? turned(o, w.th*e, w.ca, [w.ca[0]+(w.cb[0]-w.ca[0])*e, w.ca[1]+(w.cb[1]-w.ca[1])*e]) : o; });
         rgb=[0,1,2].map(c=>t.fa[c]+(t.fb[c]-t.fa[c])*e); op=t.oa+(t.ob-t.oa)*e;
-      } else if (t.type==='out'){ const e=smooth(tr.seq ? T/SEQ[0] : T); loops=t.sc?scaleLoops(t.from,t.hub,1-t.sc*e):t.from; if (t.sc) d=undefined; rgb=t.fa; op=t.oa*(1-e); }
-      else { const e=smooth(tr.seq ? (T-SEQ[1])/(1-SEQ[1]) : T); loops=t.sc?scaleLoops(t.to,t.hub,1-t.sc*(1-e)):t.to; if (t.sc) d=undefined; rgb=t.fb; op=t.ob*e; }
-      p.setAttribute('d',d || loops.map(polyD).join('')); p.setAttribute('fill',rgbCss(rgb)); p.setAttribute('fill-opacity',op.toFixed(3));
+      } else if (t.type==='out'){ const e=smooth(T); loops=t.sc?scaleLoops(t.from,t.hub,1-t.sc*e):t.from; if (t.sc) d=undefined; rgb=t.fa; op=t.oa*(1-e); }
+      else { const e=smooth(T); loops=t.sc?scaleLoops(t.to,t.hub,1-t.sc*(1-e)):t.to; if (t.sc) d=undefined; rgb=t.fb; op=t.ob*e; }
+      p.setAttribute('d',d || loops.map(polyD).join('')); p.setAttribute('fill',rgbCss(rgb)); p.setAttribute('fill-opacity',op.toFixed(3)); lighten(p, rgb, this.shaped ? 1-(this.fs ? this.fs.alpha : 0) : 0);
       st.push({ kind:t.kind, key:t.key||null, rgb, op, d, loops });
     });
     this.state=st;
   }
   morphTo(vi, ms=600){
     cancelAnimationFrame(this.raf);
-    const tr=this.plan(vi), t0=performance.now(); if (tr.seq) ms*=SEQ_SLOW;
+    const tr=this.plan(vi), t0=performance.now();
     const tick = now => { const T=clamp((now-t0)/ms); this.renderAt(tr,T); if (T<1) this.raf=requestAnimationFrame(tick); else this.showExact(vi); };
     this.vi=vi; this.raf=requestAnimationFrame(tick);
   }
@@ -694,7 +703,9 @@ buildLogo();                                                          // after e
 /* footer theme switcher: the choice is saved in this browser, and the script in each page's head applies it before the page draws */
 { const buttons=document.querySelectorAll('.theme button');
   const mark=()=>{ const on=document.documentElement.dataset.theme||'system'; buttons.forEach(b=>b.setAttribute('aria-pressed',b.value===on)); };
-  buttons.forEach(b=>b.addEventListener('click',()=>{ setTheme(b.value);
+  buttons.forEach(b=>b.addEventListener('click',()=>{
+    const apply=()=>{ setTheme(b.value); mark(); };
     try{ if (b.value==='system') localStorage.removeItem('theme'); else localStorage.setItem('theme',b.value); }catch(e){}
-    mark(); }));
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) apply();   // older browsers switch at once
+    else document.startViewTransition(apply); }));                    // the whole page cross-fades (timing in style.css)
   mark(); }

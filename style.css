@@ -9,6 +9,7 @@
   --rule: light-dark(#e1e1e1, #222);
   --surface: light-dark(#f5f5f7, #141414); /* the boxes behind the signs */
   --placeholder: light-dark(#ececec, #1c1c1c); /* behind photos while they load */
+  --bare: #f0f0f0; /* symbols with no frame, in dark mode */
   --ease: cubic-bezier(0.76, 0, 0.24, 1);
   --hoverDuration: 100ms;
   --font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -24,6 +25,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 } /* a choice made in the footer overrides the system */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.4s; /* the cross-fade when the footer switches theme */
+  animation-timing-function: var(--ease);
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -428,14 +434,25 @@ body.lock header.bar .close {
   display: block;
 }
 
-/* recycling is a bare black symbol, so it turns light in dark mode (img: the plain image on its own page) */
+/* a 1px outline: grey around a white edge in light mode, faint white around a black edge in dark mode
+   (app.js marks which edge the outer frame layer has) */
+svg[data-sign] path[data-edge="white"] {
+  stroke: light-dark(rgba(0, 0, 0, 0.16), transparent);
+  stroke-width: 1px;
+}
+svg[data-sign] path[data-edge="black"] {
+  stroke: light-dark(transparent, rgba(255, 255, 255, 0.12));
+  stroke-width: 2px; /* the layers above cover its inner half, so 1px shows */
+}
+
+/* bare black symbols turn light grey in dark mode. app.js colours the live ones (--bare); this covers the plain images on their own pages */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(svg[data-sign="recycling"], img[src$="svg/recycling.svg"]) {
-    filter: invert(88%); /* black becomes the dark theme's text colour */
+  :root:not([data-theme="light"]) :is(img[src$="svg/recycling.svg"], img[src$="svg/biohazard-symbol.svg"], img[src*="svg/wifi-"], img[src*="svg/sun-"]) {
+    filter: invert(94%); /* black becomes #f0f0f0, the same as --bare */
   }
 }
-:root[data-theme="dark"] :is(svg[data-sign="recycling"], img[src$="svg/recycling.svg"]) {
-  filter: invert(88%);
+:root[data-theme="dark"] :is(img[src$="svg/recycling.svg"], img[src$="svg/biohazard-symbol.svg"], img[src*="svg/wifi-"], img[src*="svg/sun-"]) {
+  filter: invert(94%);
 }
 
 /* about: heading, photo, text, credit */
@@ -475,7 +492,7 @@ body.lock header.bar .close {
 .about-text p {
   text-wrap: pretty;
 }
-.about-text .signature,
+.about-text,
 .about-text a {
   display: block;
 }
