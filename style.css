@@ -162,8 +162,8 @@ body.lock header.bar .close {
 .grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
   row-gap: 40px;
-  gap: 40px;
   margin: 0 var(--pad) 140px; /* the bottom value is the whole space down to the footer */
 }
 .cell a {
@@ -300,7 +300,7 @@ body.lock header.bar .close {
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  padding: 20px 0 40px; /* 20px under the header, 40px down to the stage */
+  padding: 40px 0 40px; /* 40px under the header, 40px down to the stage */
 }
 .facts {
   order: 3;
@@ -502,6 +502,7 @@ body.lock header.bar .close {
 @media (min-width: 768px) {
   .grid {
     grid-template-columns: repeat(4, 1fr);
+    gap: 40px;
     row-gap: 48px;
   }
   .foot .row {
