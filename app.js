@@ -317,7 +317,8 @@ const symScale=id=>{ const v=SIGN_DEFS[id] && SIGN_DEFS[id].symbolScale; return 
 
 /* ============================================================ sign definitions: defs.json -> frame state ============================================================
    A sign's frame is one definition: shape + box + corner radius (a fraction of the shape's size) + border. Three layers are cut from the same shape:
-   halo (outer edge), ring (inset a) and face (inset b), a and b being fractions of the size. Morphing only interpolates these numbers. */
+   halo (outer edge), ring (inset a) and face (inset b), a and b being fractions of the size. The face's corner radius (fr) is r-b, going sharp at 0, unless
+   the definition gives its own faceRadius. Morphing only interpolates these numbers. */
 function clipHalf(poly, n, c){
   const out=[]; for (let i=0;i<poly.length;i++){ const a=poly[i], b=poly[(i+1)%poly.length], da=n[0]*a[0]+n[1]*a[1]-c, db=n[0]*b[0]+n[1]*b[1]-c, ia=da>=-1e-7, ib=db>=-1e-7;
     if (ia) out.push(a); if (ia!==ib){ const t=da/(da-db); out.push([a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t]); } }
@@ -356,6 +357,7 @@ function expandDef(j){                                 // flat json -> frame sta
   const bw=j.borderWidth||0, g=j.gap||0, c=hexRgb, st={ p, r, rot, alpha:1 };
   if (j.borderStyle==='inset') Object.assign(st,{ halo:c(j.fill), ring:c(j.borderColor), face:c(j.fill), a:g, b:g+bw });   // fill margin outside the border
   else Object.assign(st,{ halo:c(j.borderColor), ring:c(j.borderColor), face:c(j.fill), a:0, b:bw });                        // border on the shape's edge
+  st.fr = j.faceRadius ?? Math.max(0, r-st.b);
   return st;
 }
 const defCache = {};
@@ -363,13 +365,13 @@ const defState = id => { const j=SIGN_DEFS[id]; if (!j || j.shape==='none') retu
 const mixFrame = (a,b,t) => { const m=(x,y)=>x+(y-x)*t, mv=(u,v)=>u.map((q,i)=>m(q,v[i]));
   if (a.kind==='x' && b.kind==='x') return { kind:'x', th:m(a.th,b.th), L:m(a.L,b.L), W:m(a.W,b.W), t:m(a.t,b.t), f:m(a.f,b.f), r:m(a.r,b.r), a:m(a.a,b.a), b:m(a.b,b.b), halo:mv(a.halo,b.halo), ring:mv(a.ring,b.ring), face:mv(a.face,b.face), alpha:m(a.alpha,b.alpha) };
   if (!!a.kind!==!!b.kind) return t<.5 ? a : b;       // an X never morphs into a four-point shape (no family mixes them)
-  return { p:mv(a.p,b.p), r:m(a.r,b.r), rot:m(a.rot,b.rot), a:m(a.a,b.a), b:m(a.b,b.b), halo:mv(a.halo,b.halo), ring:mv(a.ring,b.ring), face:mv(a.face,b.face), alpha:m(a.alpha,b.alpha) }; };
+  return { p:mv(a.p,b.p), r:m(a.r,b.r), rot:m(a.rot,b.rot), a:m(a.a,b.a), b:m(a.b,b.b), fr:m(a.fr,b.fr), halo:mv(a.halo,b.halo), ring:mv(a.ring,b.ring), face:mv(a.face,b.face), alpha:m(a.alpha,b.alpha) }; };
 const xBar = (L,W,t,f,ang) => { const E=L/2-t, h=f*W/2, loc=[[-E,-W/2],[E,-W/2],[E+t,-h],[E+t,h],[E,W/2],[-E,W/2],[-E-t,h],[-E-t,-h]], c=Math.cos(ang*Math.PI/180), s=Math.sin(ang*Math.PI/180);
   return loc.map(([x,y])=>[300+x*c-y*s, 300+x*s+y*c]); };
 function frameD(st){
   if (st.kind==='x'){ const bars=[xBar(st.L,st.W,st.t,st.f,st.th), xBar(st.L,st.W,st.t,st.f,-st.th)], r=st.r*st.L; const lay=d=>bars.map(P=>layerPath(P,r,d)).join('');
     return [lay(0), lay(st.a*st.L), lay(st.b*st.L)]; }
-  const P=pairsOf(st.p), S=sizeOfP(P), r=st.r*S; return [layerPath(P,r,0), layerPath(P,r,st.a*S), layerPath(P,r,st.b*S)]; }
+  const P=pairsOf(st.p), S=sizeOfP(P), r=st.r*S; return [layerPath(P,r,0), layerPath(P,r,st.a*S), roundedPath(P,(st.b+st.fr)*S,st.fr*S)]; }
 
 /* ============================================================ SignView: a live, morphable svg */
 const VB = '-140 -140 880 880';
