@@ -271,7 +271,7 @@ function matchByKey(A, B){                         // symbol parts named alike i
 }
 /* ---- rotation rule: if turning a shape explains the change far better than deforming it, turn it ---- */
 const SPIN_GAIN=0.5, SPIN_MIN=20*Math.PI/180, SPIN_MAX=100*Math.PI/180;   // rotate only if it leaves under half the deformation, for turns of 20 to 100 degrees
-function findSpin(a, b){                             // two evenly sampled loops -> the angle (radians, clockwise on screen) that best carries a onto b, or 0
+function findSpin(a, b, way=0){                      // two evenly sampled loops -> the angle (radians, clockwise on screen) that best carries a onto b, or 0. way: the sense (+1, -1) the other parts travel, 0 = none
   const N=a.length/2, ca=centroid(a), cb=centroid(b); let aa=0, bb=0, still=0;
   const near=rotateTo(a,b);                          // what a plain morph would do
   for (let k=0;k<N;k++){ const px=a[2*k]-ca[0], py=a[2*k+1]-ca[1], qx=b[2*k]-cb[0], qy=b[2*k+1]-cb[1]; aa+=px*px+py*py; bb+=qx*qx+qy*qy;
@@ -281,12 +281,17 @@ function findSpin(a, b){                             // two evenly sampled loops
     for (let k=0;k<N;k++){ const j=(k+s)%N, px=a[2*k]-ca[0], py=a[2*k+1]-ca[1], qx=b[2*j]-cb[0], qy=b[2*j+1]-cb[1]; dot+=px*qx+py*qy; crs+=px*qy-py*qx; }
     fits.push({ d:Math.sqrt(Math.max(0,aa+bb-2*Math.hypot(dot,crs))/N), th:Math.atan2(crs,dot) }); }
   const low=Math.min(...fits.map(f=>f.d)), good=fits.filter(f=>f.d <= low*1.05+1);   // among equally good fits take the smallest turn; a tie turns clockwise
-  const best=good.reduce((m,f)=>{ const d=Math.abs(f.th)-Math.abs(m.th); return d < -0.05 || (d <= 0.05 && f.th > m.th) ? f : m; });
+  const along=good.filter(f=>f.th*way>0 && Math.abs(f.th) <= SPIN_MAX);             // if it fits as well turning either way, it goes the way the other parts go
+  const best=(along.length ? along : good).reduce((m,f)=>{ const d=Math.abs(f.th)-Math.abs(m.th); return d < -0.05 || (d <= 0.05 && f.th > m.th) ? f : m; });
   return Math.abs(best.th) >= SPIN_MIN && Math.abs(best.th) <= SPIN_MAX && best.d < SPIN_GAIN*Math.sqrt(still/N) ? best.th : 0;
+}
+function orbit(others, from, to){                 // which way the other parts travel around a shape: +1 clockwise, -1 counter-clockwise, 0 if together they turn less than SPIN_MIN
+  let dot=0, crs=0; for (const [a,b] of others){ const px=a[0]-from[0], py=a[1]-from[1], qx=b[0]-to[0], qy=b[1]-to[1]; dot+=px*qx+py*qy; crs+=px*qy-py*qx; }
+  const th=Math.atan2(crs,dot); return Math.abs(th) >= SPIN_MIN ? Math.sign(th) : 0;
 }
 const turned = (l, th, from, to) => { const c=Math.cos(th), s=Math.sin(th), o=new Float32Array(l.length);   // rotate by th about "from", then move that point to "to"
   for (let q=0;q<l.length;q+=2){ const x=l[q]-from[0], y=l[q+1]-from[1]; o[q]=to[0]+x*c-y*s; o[q+1]=to[1]+x*s+y*c; } return o; };
-function matchLoops(a, b, ra=a, rb=b, spins=false){              // loops inside one layer: pair by position and size
+function matchLoops(a, b, ra=a, rb=b, spins=false, others=[]){   // loops inside one layer: pair by position and size. others: [from, to] centres of the other morphing symbol parts
   const ca=a.map(centroid), cb=b.map(centroid), sa=a.map(l=>Math.sqrt(loopArea(l))), sb=b.map(l=>Math.sqrt(loopArea(l))), costs=[];
   // pair loops relative to each layer's own centre and extent, so the same drawing at another size/position still lines up part for part
   const frameOf=ls=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const l of ls) for(let q=0;q<l.length;q+=2){ x0=Math.min(x0,l[q]); x1=Math.max(x1,l[q]); y0=Math.min(y0,l[q+1]); y1=Math.max(y1,l[q+1]); }
@@ -295,7 +300,7 @@ function matchLoops(a, b, ra=a, rb=b, spins=false){              // loops inside
   a.forEach((_,i)=>b.forEach((__,j)=>costs.push([cdist(na[i],nb[j])/600 + Math.abs(sa[i]/fa.s-sb[j]/fb.s)/600, i, j])));
   const pairs=greedy(costs, 9), ua=new Set(pairs.map(p=>p[0])), ub=new Set(pairs.map(p=>p[1])), from=[], to=[];
   const spin=[];
-  for (const [i,j] of pairs){ const th=spins ? findSpin(a[i], b[j]) : 0; let bj=b[j], rj=rb[j];
+  for (const [i,j] of pairs){ const th=spins ? findSpin(a[i], b[j], orbit(others, ca[i], cb[j])) : 0; let bj=b[j], rj=rb[j];
     if (th){ const A0=ca[i], B0=cb[j]; spin[from.length]={ th, ca:A0, cb:B0 }; bj=turned(bj,-th,B0,A0); rj=turned(rj,-th,B0,A0); }   // morph toward the target turned back; the turn is added while drawing
     const al=alignLoops(ra[i], rj, a[i].length/2);
     if (al){ from.push(al[0]); to.push(al[1]); } else { from.push(a[i]); to.push(rotateTo(a[i], bj)); } }
@@ -400,7 +405,7 @@ class SignView{
   // build the list of transitions from what is on screen now to variant vi
   plan(vi){
     const A=(this.state||itemsOf(this.L[this.vi])).map(it=>it.area?it:meta(it)), B=itemsOf(this.L[vi]), tr=[], ua=new Set(), ub=new Set();
-    const morph=(kind,i,j)=>{ ua.add(i); ub.add(j); const lp=(kind==='s' && this.fam.t==='points' && A[i].d && B[j].d && pointMatch(A[i].d,B[j].d,NS)) || matchLoops(A[i].loops,B[j].loops,A[i].raw,B[j].raw,kind==='s');
+    const morph=(kind,i,j)=>{ ua.add(i); ub.add(j); const lp=(kind==='s' && this.fam.t==='points' && A[i].d && B[j].d && pointMatch(A[i].d,B[j].d,NS)) || matchLoops(A[i].loops,B[j].loops,A[i].raw,B[j].raw,kind==='s', kind==='s' ? sPairs.filter(([p,q])=>p!==i&&q!==j).map(([p,q])=>[A[p].c,B[q].c]) : []);
       tr.push({ type:'morph', kind, key:B[j].key, oa_:(kind==='f'?0:1000)+i, ob_:(kind==='f'?0:1000)+j, from:lp.from, to:lp.to, spin:lp.spin, fa:A[i].rgb, fb:B[j].rgb, oa:A[i].op, ob:B[j].op }); };
     if (this.shaped){                                // frame: interpolate the two definitions. A variant without a frame keeps the other's shape and fades it.
       let f0=this.fs||defState(this.fam.ids[this.vi]), f1=defState(this.fam.ids[vi]);
